@@ -1,6 +1,8 @@
 # LabBuilder
 A collection of playbooks and tooling for building labs
 
+**Author:** Sean Hatfield (madlabber), creator of LabBuilder and vlab. **Contributor:** Allen (humbledgeeks).
+
 ## About
 This project uses ansible to build and configure virtual machines as defined in a lab blueprint.  The lab blueprint describes the lab environment's networking and virtual machine topology in ansible inventory yaml format.  Blueprints are stored in the inventories folder.
 
@@ -16,6 +18,28 @@ There are two ways to use this library:
    make lab lab_mylabbueprint
    ```
 There are numerous example lab blueprints in the inventories folder.
+
+# Quick start: one VM, one script
+On a new RHEL, Rocky or Alma VM (9.4 or later), `setup.sh` installs everything a lab host needs:
+
+| Piece | What it is | Where |
+|---|---|---|
+| LabBuilder | this repo: Ansible in a Python venv, collections, OS packages | this folder |
+| Guacamole | remote desktop to the labs in a browser | rootless Podman, port 8085 |
+| [vLab Portal](https://github.com/humbledgeeks/vlab-portal) | self-service web portal: provision, snapshot and connect to copies of a lab | rootless Podman, port 8090 |
+
+You need a vCenter, a NetApp ONTAP system that serves NFS, and an admin login for each (`administrator@vsphere.local` and the NetApp `admin`).
+
+As a normal user with sudo rights (not root):
+```
+sudo dnf install -y git
+git clone https://github.com/madlabber/LabBuilder.git
+cd LabBuilder
+./setup.sh
+```
+The script asks for your sudo password, then for the portal's settings: the vCenter and NetApp addresses, the cluster, the networks, and the two logins. It tests both connections before it starts the portal. It uses sudo to install packages, to keep your services running after you log out, and to open ports 8085 and 8090 in firewalld.
+
+When it finishes, fill in LabBuilder's own settings with `make configure` (step 2 under [Using make](#using-make)), then build a lab. Re-running `./setup.sh` is safe: it keeps your settings.
 
 # requirements
 ansible 2.14+
