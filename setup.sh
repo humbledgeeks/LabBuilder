@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Sets up a new RHEL / Rocky / Alma 9 VM as a complete LabBuilder host:
 #
-#   1. LabBuilder      this repo: Python 3.12 venv, Ansible, collections, OS packages (make install)
+#   1. LabBuilder      this repo: Python 3.12 venv, Ansible, collections, OS packages (make install),
+#                      then your vCenter, ESXi and NetApp details in vars/main.yml (make configure)
 #   2. Guacamole       browser remote desktop for the labs, rootless Podman, port 8085
-#   3. vLab Portal     self-service web portal for the labs, rootless Podman, port 8090
+#   3. vLab Portal     self-service web portal for the labs, rootless Podman, port 8090. It offers to
+#                      take its settings and logins from vars/main.yml, so you enter them once.
 #
 # Run it from the LabBuilder folder, as the account that will own all three (not root):
 #   ./setup.sh
@@ -60,6 +62,21 @@ fi
 info 'Running "make install". At "BECOME password" type your sudo password again.'
 make -C "$ROOT" install
 
+# ------------------------------------------------------------------- LabBuilder settings
+step "LabBuilder's settings (vars/main.yml)"
+VARS="$ROOT/vars/main.yml"
+if [[ -f "$VARS" ]]; then
+  info 'Already there; the portal installer will offer to use it.'
+else
+  info 'LabBuilder keeps your vCenter, ESXi and NetApp details in vars/main.yml.'
+  info 'Fill it in now and the portal takes its settings from it, so you enter them once.'
+  read -r -p '    Open it in the editor now? (y/n) [y]: ' a
+  if [[ "${a:-y}" == [Yy]* ]]; then
+    ( umask 077; cp "$ROOT/vars/main.yml.example" "$VARS" )
+    make -C "$ROOT" configure
+  fi
+fi
+
 # ---------------------------------------------------------------------------- Guacamole
 [[ -d "$PORTAL_DIR/.git" ]] || git clone -q -b "$PORTAL_BRANCH" "$PORTAL_REPO" "$PORTAL_DIR"
 [[ -x "$PORTAL_DIR/install.sh" ]] || die "$PORTAL_DIR has no install.sh. The Linux installer may not be on branch '$PORTAL_BRANCH' yet: remove that folder and run  PORTAL_BRANCH=linux-container ./setup.sh"
@@ -72,12 +89,13 @@ else
 fi
 
 # ------------------------------------------------------------------------------- portal
-step 'Installing vLab Portal (asks for your vCenter and NetApp details)'
-"$PORTAL_DIR/install.sh" --port "$PORTAL_PORT"
+step 'Installing vLab Portal'
+LB_ARGS=()
+if [[ -f "$VARS" ]] && grep -q -- '--labbuilder-vars' "$PORTAL_DIR/install.sh"; then LB_ARGS=(--labbuilder-vars "$VARS"); fi
+"$PORTAL_DIR/install.sh" --port "$PORTAL_PORT" "${LB_ARGS[@]}"
 
-# ------------------------------------------------------------------- LabBuilder settings
-if [[ ! -f "$ROOT/vars/main.yml" ]]; then
-  ( umask 077; cp "$ROOT/vars/main.yml.example" "$ROOT/vars/main.yml" )
+if [[ ! -f "$VARS" ]]; then
+  ( umask 077; cp "$ROOT/vars/main.yml.example" "$VARS" )
   NEW_VARS=1
 fi
 

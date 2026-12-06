@@ -37,9 +37,9 @@ git clone https://github.com/madlabber/LabBuilder.git
 cd LabBuilder
 ./setup.sh
 ```
-The script asks for your sudo password, then for the portal's settings: the vCenter and NetApp addresses, the cluster, the networks, and the two logins. It tests both connections before it starts the portal. It uses sudo to install packages, to keep your services running after you log out, and to open ports 8085 and 8090 in firewalld.
+The script asks for your sudo password, then opens `vars/main.yml` for you to fill in your vCenter, ESXi and NetApp details (the same file as `make configure`). The portal installer reads that file, shows what it found, and asks before using it, so you enter those details once. It also offers to copy the vCenter and NetApp logins from it, then asks only for the portal's own settings (its name and the RDP login for lab desktops) and tests both connections before it starts the portal.
 
-When it finishes, fill in LabBuilder's own settings with `make configure` (step 2 under [Using make](#using-make)), then build a lab. Re-running `./setup.sh` is safe: it keeps your settings.
+It uses sudo to install packages, to keep your services running after you log out, and to open ports 8085 and 8090 in firewalld. Re-running `./setup.sh` is safe: it keeps your settings.
 
 # requirements
 ansible 2.14+
