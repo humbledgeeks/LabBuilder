@@ -14,8 +14,28 @@ configure:
 	fi; \
 	nano vars/$$NAME.yml
 
+# Only pass -K if we are not already root and sudo requires a password
+BECOME_FLAG := $(shell [ "$$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null || echo "-K")
+
 install:
-	@ansible-playbook playbooks/install.yml -K $(args)
+	@if ! command -v ansible-playbook >/dev/null 2>&1; then \
+		echo "ansible-playbook not found; bootstrapping Python dependencies..."; \
+		if ! python3 -m pip --version >/dev/null 2>&1; then \
+			if command -v dnf >/dev/null 2>&1; then \
+				$(SUDO) dnf install -y python3-pip; \
+			elif command -v yum >/dev/null 2>&1; then \
+				$(SUDO) yum install -y python3-pip; \
+			elif command -v apt-get >/dev/null 2>&1; then \
+				$(SUDO) apt-get update && $(SUDO) apt-get install -y python3-pip; \
+			fi; \
+		fi; \
+		if [ -n "$$VIRTUAL_ENV" ]; then \
+			python3 -m pip install -e .; \
+		else \
+			$(SUDO) python3 -m pip install -e .; \
+		fi; \
+	fi; \
+	ansible-playbook playbooks/install.yml $(BECOME_FLAG) $(args)
 
 # Forward goals after the target and inventory as Ansible options.
 ANSIBLE_ARGS_START = $(if $(filter install,$(firstword $(MAKECMDGOALS))),2,3)
@@ -24,11 +44,11 @@ INVENTORY = $(patsubst %.yml,%,$(word 2, $(MAKECMDGOALS)))
 # Prefer inventories/ and fall back to inventories/priv/.
 INVENTORY_FILE = $(firstword $(wildcard inventories/$(INVENTORY).yml inventories/priv/$(INVENTORY).yml))
 CHECK_INVENTORY = test -n "$(INVENTORY)" && test -n "$(INVENTORY_FILE)" || { printf '%s\n' 'Inventory not found; use make <target> INVENTORY[.yml] (searched inventories/ and inventories/priv/)' >&2; exit 2; }
-ANSIBLE_LIMIT_ARGS = $(if $(limit),-l $(limit))
 ANSIBLE_COMMON_ARGS = \
 	$(if $(config),-e mainvars=$(config).yml) \
+	$(if $(secrets),-e secrets=$(secrets).yml) \
 	$(if $(datastore),-e lab_vm_datastore=$(datastore)) \
-	$(ANSIBLE_LIMIT_ARGS)
+	$(if $(limit),-l $(limit))
 ANSIBLE_MAIN_ARGS = $(ANSIBLE_COMMON_ARGS) \
 	$(if $(state),-e state=$(state))
 
@@ -49,9 +69,9 @@ post:
 	ansible-playbook playbooks/post.yml -i "$(INVENTORY_FILE)" $(ANSIBLE_COMMON_ARGS) $(args)
 
 graph:
-	@$(CHECK_INVENTORY); \
-	ansible-inventory --graph -i "$(INVENTORY_FILE)" $(ANSIBLE_LIMIT_ARGS)
-
+    @$(CHECK_INVENTORY); \
+    ansible-inventory --graph -i "$(INVENTORY_FILE)" $(if $(limit),-l $(limit))
+	
 diagram:
 	@$(CHECK_INVENTORY); \
 	INV="$(INVENTORY)"; \
