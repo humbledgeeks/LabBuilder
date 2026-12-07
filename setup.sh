@@ -60,6 +60,9 @@ if ! grep -qF "$VENV/bin/activate" "$HOME/.bashrc" 2>/dev/null; then
   info "New shells activate the venv by themselves (added to ~/.bashrc)."
 fi
 info 'Running "make install". At "BECOME password" type your sudo password again.'
+# make install leaves out the password prompt while sudo still remembers the one typed above, and
+# Ansible's own sudo calls can't use that memory. Forget it, so the prompt always comes.
+sudo -k
 make -C "$ROOT" install
 
 # ------------------------------------------------------------------- LabBuilder settings
